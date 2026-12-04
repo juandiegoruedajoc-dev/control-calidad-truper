@@ -1026,11 +1026,10 @@ with tab_entrega_turno:
                     + ", ".join(fotos_fallidas)
                     + ". Intenta con fotos JPG o PNG."
                 )
-            if fotos:
-                datos_fotos = dict(datos_cuestionario)
-                datos_fotos["inspector_entrega"] = inspector_entrega
-                datos_fotos["fotos"] = fotos
-                threading.Thread(target=enviar_fotos_entrega, args=(datos_fotos,)).start()
+            datos_fotos = dict(datos_cuestionario)
+            datos_fotos["inspector_entrega"] = inspector_entrega
+            datos_fotos["fotos"] = fotos
+            threading.Thread(target=enviar_fotos_entrega, args=(datos_fotos,)).start()
             st.success("✨ ¡Cuestionario de Entrega de Turno enviado correctamente!")
 
 # =============================================================
