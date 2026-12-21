@@ -472,7 +472,9 @@ def render_tab(reglas, tab_key, validar_espesor_individual=True, min_aplastamien
                     key=f"int_{id_str}_{tab_key}"
                 )
                 if input_val is not None:
-                    val = base_val + (input_val / 100.0)
+                    # Redondear: 1 + 66/100 da 1.6600000000000001 y rechazaba
+                    # contra máximo 1.66 aunque todas fueran el máximo.
+                    val = round(base_val + (input_val / 100.0), 2)
             else:
                 input_val = st.number_input(
                     f"Lectura completa (Flotante)", 
@@ -482,7 +484,7 @@ def render_tab(reglas, tab_key, validar_espesor_individual=True, min_aplastamien
                     key=f"man_{id_str}_{tab_key}"
                 )
                 if input_val is not None:
-                    val = input_val
+                    val = round(input_val, 2)
         return val
 
     col1, col2 = st.columns(2)
