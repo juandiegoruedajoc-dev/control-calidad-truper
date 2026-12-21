@@ -553,10 +553,13 @@ def render_tab(reglas, tab_key, validar_espesor_individual=True, min_aplastamien
                 if len(diams_filled) < 4:
                     fallos.append("⚠️ Faltan datos de Diámetro para realizar la evaluación de diámetros.")
                 else:
-                    prom_diam = sum(diams_filled) / len(diams_filled)
+                    # Redondear a 2 decimales antes de comparar: lo que se
+                    # muestra es lo que se evalúa (si no, un promedio de
+                    # 25.3025 se ve 25.30 pero rechaza contra máximo 25.30).
+                    prom_diam = round(sum(diams_filled) / len(diams_filled), 2)
                     min_diam = min(diams_filled)
                     max_diam = max(diams_filled)
-                    ovalidad = max(abs(max_diam - prom_diam), abs(min_diam - prom_diam))
+                    ovalidad = round(max(abs(max_diam - prom_diam), abs(min_diam - prom_diam)), 2)
                     
                     if not (reglas["diam_min"] <= prom_diam <= reglas["diam_max"]):
                         fallos.append(f"**Diámetro Promedio** ({prom_diam:.2f} mm) fuera de rango ({reglas['diam_min']:.2f} a {reglas['diam_max']:.2f})")
@@ -567,7 +570,7 @@ def render_tab(reglas, tab_key, validar_espesor_individual=True, min_aplastamien
                 if len(esps_filled) < 4:
                     fallos.append("⚠️ Faltan datos de Espesor para realizar la evaluación de espesores.")
                 else:
-                    prom_esp = sum(esps_filled) / len(esps_filled)
+                    prom_esp = round(sum(esps_filled) / len(esps_filled), 2)
                     
                     if not (reglas["esp_min"] <= prom_esp <= reglas["esp_max"]):
                         fallos.append(f"**Espesor Promedio** ({prom_esp:.2f} mm) fuera de rango ({reglas['esp_min']:.2f} a {reglas['esp_max']:.2f})")
@@ -680,8 +683,9 @@ with tab_rafia:
 
     if evaluar_rafia_btn:
         if peso_rafia is not None and peso_rafia > 0:
-            peso_por_metro = peso_rafia / 9
-            denier = peso_por_metro * 9000
+            # Redondear antes de comparar, igual que en tubos
+            peso_por_metro = round(peso_rafia / 9, 2)
+            denier = round(peso_por_metro * 9000)
 
             gm_ok = espec["gm_min"] <= peso_por_metro <= espec["gm_max"]
             den_ok = espec["den_min"] <= denier <= espec["den_max"]
