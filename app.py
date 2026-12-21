@@ -82,11 +82,21 @@ except Exception:
 WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbzKz2I-_NrWneexvxl6D78NELPu0An1YpDXsYgwsRf28L1LgLoycRFe8vB0d2RY6bTrug/exec"
 
 def enviar_app_google_sheets(datos):
-    try:
-        if WEBHOOK_URL != "TU_LINK_AQUI":
-            requests.post(WEBHOOK_URL, json=datos, timeout=5)
-    except Exception:
-        pass
+    # Devuelve True solo si el servidor responde OK; reintenta una vez.
+    # Antes el fallo era silencioso y la app decía "enviado" sin registrar.
+    if WEBHOOK_URL == "TU_LINK_AQUI":
+        return False
+    for intento in range(2):
+        try:
+            resp = requests.post(WEBHOOK_URL, json=datos, timeout=30)
+            if resp.status_code == 200:
+                return True
+        except Exception:
+            pass
+        if intento == 0:
+            import time as _time
+            _time.sleep(2)
+    return False
 
 # --- Fotos de la entrega de turno: se comprimen y se mandan al segundo webhook ---
 # El segundo webhook (Apps Script "Fotos entrega de turno") guarda las fotos en
@@ -991,9 +1001,17 @@ with tab_entrega_turno:
             for err in set(errores):
                 st.markdown(f"- ❌ {err}")
         else:
+            # Reusar fecha/hora si es reintento del mismo envío, para que el
+            # servidor lo reconozca como duplicado y no registre dos veces.
+            _pendiente = st.session_state.get("et_envio_pendiente")
+            if _pendiente and _pendiente.get("nombre") == nombre:
+                _fecha, _hora = _pendiente["fecha"], _pendiente["hora"]
+            else:
+                _fecha = ahora_local().strftime("%d/%m/%Y")
+                _hora = ahora_local().strftime("%H:%M:%S")
             datos_cuestionario = {
-                "fecha": ahora_local().strftime("%d/%m/%Y"),
-                "hora": ahora_local().strftime("%H:%M:%S"),
+                "fecha": _fecha,
+                "hora": _hora,
                 "tipo": "ENTREGA_TURNO",
                 "nombre": nombre,
                 "turno": turno,
@@ -1007,7 +1025,6 @@ with tab_entrega_turno:
                 "tarimas": tarimas,
                 "observaciones": observaciones
             }
-            threading.Thread(target=enviar_app_google_sheets, args=(datos_cuestionario,)).start()
             fotos = []
             fotos_fallidas = []
             archivo_insp_entrega = inspectores_data.get(inspector_entrega, {}).get("archivo") if inspector_entrega else None
@@ -1029,8 +1046,24 @@ with tab_entrega_turno:
             datos_fotos = dict(datos_cuestionario)
             datos_fotos["inspector_entrega"] = inspector_entrega
             datos_fotos["fotos"] = fotos
-            threading.Thread(target=enviar_fotos_entrega, args=(datos_fotos,)).start()
-            st.success("✨ ¡Cuestionario de Entrega de Turno enviado correctamente!")
+            # Enviar esperando confirmación: el mensaje verde solo sale si la
+            # base confirmó el registro. Si falla, se avisa para reintentar
+            # sin cerrar la app (antes se perdían entregas en silencio).
+            with st.spinner("Enviando entrega y esperando confirmación de la base… no cierres la app"):
+                ok_cuestionario = enviar_app_google_sheets(datos_cuestionario)
+                resultado_fotos = enviar_fotos_entrega(datos_fotos)
+            if ok_cuestionario and resultado_fotos.get("ok"):
+                st.session_state.pop("et_envio_pendiente", None)
+                st.success("✨ ¡Cuestionario de Entrega de Turno enviado y confirmado en la base!")
+            else:
+                st.session_state["et_envio_pendiente"] = {
+                    "nombre": nombre, "fecha": _fecha, "hora": _hora,
+                }
+                st.error(
+                    "❌ La entrega NO se confirmó en la base. No cierres la app: "
+                    "revisa tu conexión y vuelve a presionar Enviar. "
+                    "Tus respuestas siguen aquí y no se duplicará el registro."
+                )
 
 # =============================================================
 # PESTAÑA: PRUEBAS MENSUALES (genera el PDF FO-ACP-090 Rev. 1)
