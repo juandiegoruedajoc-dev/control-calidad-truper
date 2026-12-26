@@ -55,9 +55,9 @@ try:
             "cantidad": datos.get("cantidad", ""),
             "caracteristica": datos.get("caracteristica", ""),
             "especificacion": datos.get("especificacion", ""),
-            "m1": (datos.get("valores") or ["", "", ""])[0],
-            "m2": (datos.get("valores") or ["", "", ""])[1],
-            "m3": (datos.get("valores") or ["", "", ""])[2],
+            "m1": (datos.get("valores") or [""])[0] if datos.get("valores") else "",
+            "m2": datos["valores"][1] if len(datos.get("valores") or []) > 1 else "",
+            "m3": " / ".join(datos["valores"][2:]) if len(datos.get("valores") or []) > 2 else "",
             "resultado": datos.get("resultado", ""),
             "conforme": bool(datos.get("conforme", True)),
             "observaciones": datos.get("observaciones", ""),
@@ -1189,15 +1189,15 @@ with tab_pruebas:
 
         st.divider()
         st.markdown("**Resultados de las muestras** *(escribe OK, o NO OK con el tiempo/detalle, p. ej. `NO OK 17:40`)*")
-        col_m1, col_m2, col_m3 = st.columns(3)
-        with col_m1:
-            pm_m1 = st.text_input("M1", value="OK", key="pm_m1")
-        with col_m2:
-            pm_m2 = st.text_input("M2", value="OK", key="pm_m2")
-        with col_m3:
-            pm_m3 = st.text_input("M3", value="OK", key="pm_m3")
-
-        valores_pm = [pm_m1.strip(), pm_m2.strip(), pm_m3.strip()]
+        import re as _re_pm
+        _m_num = _re_pm.search(r"\d+", str(prueba_sel.get("muestras", "3")))
+        n_muestras = max(1, min(5, int(_m_num.group()))) if _m_num else 3
+        cols_m = st.columns(n_muestras)
+        valores_pm = []
+        for _i in range(n_muestras):
+            with cols_m[_i]:
+                valores_pm.append(st.text_input(
+                    f"M{_i + 1}", value="OK", key=f"pm_m{_i + 1}").strip())
         alguno_no_ok = any("NO" in v.upper() and "OK" in v.upper() for v in valores_pm if v)
         resultado_sugerido = "NO CUMPLE" if alguno_no_ok else "CUMPLE"
 
