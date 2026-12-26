@@ -1223,8 +1223,30 @@ with tab_pruebas:
             accept_multiple_files=True,
             key="pm_fotos",
         )
+        pm_fotos_ordenadas = list(pm_fotos or [])
         if pm_fotos:
             st.success(f"✔ Fotos cargadas: {len(pm_fotos)}")
+            st.markdown(
+                "Las fotos salen en el PDF **de izquierda a derecha** en el orden de abajo. "
+                "Si el teléfono las cargó al revés, cambia el número de posición de cada una:"
+            )
+            posiciones = []
+            cols_fotos = st.columns(min(len(pm_fotos), 5))
+            for i, arch in enumerate(pm_fotos):
+                with cols_fotos[i % len(cols_fotos)]:
+                    try:
+                        st.image(arch, caption=f"Foto {i + 1}", use_container_width=True)
+                    except Exception:
+                        st.caption(f"Foto {i + 1}: {getattr(arch, 'name', '')}")
+                    posiciones.append(st.selectbox(
+                        "Posición en el PDF",
+                        list(range(1, len(pm_fotos) + 1)),
+                        index=i,
+                        key=f"pm_foto_pos_{i}_{getattr(arch, 'name', i)}",
+                    ))
+            pm_fotos_ordenadas = [
+                arch for _, arch in sorted(zip(posiciones, pm_fotos), key=lambda t: t[0])
+            ]
 
         st.divider()
         if st.button("📄 Generar PDF del formato", type="primary", use_container_width=True, key="pm_generar"):
@@ -1232,7 +1254,7 @@ with tab_pruebas:
                 fotos_bytes = []
                 fotos_fallidas = []
                 with st.spinner("Procesando fotos y generando el PDF..."):
-                    for arch in (pm_fotos or []):
+                    for arch in pm_fotos_ordenadas:
                         conv = foto_a_base64(arch)
                         if conv and conv.get("tipo") == "image/jpeg":
                             fotos_bytes.append(base64.b64decode(conv["datos"]))
