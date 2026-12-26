@@ -808,6 +808,18 @@ def generar_formato(datos, plantilla_path, fotos_bytes, carpeta_salida=None):
         _firmas = [datos.get('responsable', ''),
                    'Ing. José Antonio Hernández del Valle',
                    'Ing. Raúl Valdez Escamilla']
+        # El cuadro de "Nombre y firma" es angosto y gris: se ensancha a
+        # todo el bloque de firma, centrado y en negro (Lora itálica),
+        # para que el nombre completo no se corte.
+        drawing_xml = drawing_xml.replace(
+            '<a:off x="1584761" y="22263451" /><a:ext cx="2101782" cy="349761" />',
+            '<a:off x="228600" y="22263451" /><a:ext cx="4789343" cy="349761" />')
+        drawing_xml = drawing_xml.replace(
+            '<a:solidFill><a:schemeClr val="bg1"><a:lumMod val="65000" /></a:schemeClr></a:solidFill>',
+            '<a:solidFill><a:srgbClr val="000000" /></a:solidFill>')
+        drawing_xml = drawing_xml.replace(
+            '<a:p><a:r><a:rPr lang="es-MX" sz="900" i="1">',
+            '<a:p><a:pPr algn="ctr" /><a:r><a:rPr lang="es-MX" sz="900" i="1">')
         for _nombre in _firmas:
             drawing_xml = drawing_xml.replace(
                 '<a:t>Nombre y  firma</a:t>',
