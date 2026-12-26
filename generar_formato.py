@@ -540,6 +540,84 @@ def _poner_valor(sheet_xml, ref, valor, s_nuevo=None):
     return sheet_xml[:m.start()] + nuevo + sheet_xml[m.end():], True
 
 
+def _letra_col(n):
+    """1 -> A, 27 -> AA."""
+    r = ''
+    while n > 0:
+        n, resto = divmod(n - 1, 26)
+        r = chr(65 + resto) + r
+    return r
+
+
+def _num_col(letras):
+    n = 0
+    for ch in letras:
+        n = n * 26 + (ord(ch) - 64)
+    return n
+
+
+def _ajustar_columnas_muestras(sheet_xml, n):
+    """Deja exactamente n columnas de muestras (M1..Mn) en RESULTADOS.
+
+    La plantilla trae 3 (H, I, J). Si n != 3 se insertan o quitan columnas
+    en ese bloque, corriendo Resultado y lo demás, y el ancho total del
+    bloque Valor se conserva repartido entre las n columnas.
+    """
+    delta = n - 3
+    if delta < 0:
+        for col in range(8 + n, 11):
+            sheet_xml = re.sub(
+                r'<c r="' + _letra_col(col) + r'\d+"[^>]*?(?:/>|>.*?</c>)',
+                '', sheet_xml)
+    if delta != 0:
+        def _correr_ref(m):
+            col, fila = m.group(1), m.group(2)
+            num = _num_col(col)
+            if num >= 11:  # K en adelante
+                num += delta
+            return f'{_letra_col(num)}{fila}'
+        # celdas, merges y dimension (refs tipo K18 o K16:L17)
+        sheet_xml = re.sub(r'(?<![A-Z0-9])([A-Z]{1,2})(\d+)(?![0-9])',
+                           _correr_ref, sheet_xml)
+        # definiciones de columna K, L, M (min/max 11, 12, 13)
+        def _correr_col(m):
+            mn, mx = int(m.group(1)), int(m.group(2))
+            if mn >= 11:
+                mn += delta; mx += delta
+            return f'<col min="{mn}" max="{mx}"'
+        sheet_xml = re.sub(r'<col min="(\d+)" max="(\d+)"', _correr_col, sheet_xml)
+    sheet_xml = sheet_xml.replace(
+        'ref="H16:J16"', f'ref="H16:{_letra_col(7 + n)}16"')
+    # ancho del bloque Valor (H..) repartido entre n columnas
+    ancho = 14.2578125 * 3 / n
+    cols_nuevas = ''.join(
+        f'<col min="{8 + i}" max="{8 + i}" width="{ancho}" customWidth="1"/>'
+        for i in range(n))
+    sheet_xml = re.sub(r'<col min="8" max="10"[^/]*/>', cols_nuevas, sheet_xml, count=1)
+    if delta > 0:
+        # celdas nuevas para M4..Mn en filas 16, 17 y 18 (estilos de la plantilla)
+        for fila, estilo in ((16, 62), (17, 20), (18, 5)):
+            nuevas = ''.join(
+                f'<c r="{_letra_col(8 + i)}{fila}" s="{estilo}"/>'
+                for i in range(3, n))
+            # insertar antes de la celda Resultado de esa fila
+            ref_res = f'{_letra_col(8 + n)}{fila}'
+            sheet_xml = re.sub(r'(<c r="' + ref_res + r'")',
+                               nuevas + r'\1', sheet_xml, count=1)
+    return sheet_xml
+
+
+def _correr_drawing_muestras(drawing_xml, n):
+    """Corre anclas del dibujo en columnas >= K según n muestras."""
+    delta = n - 3
+    if delta == 0:
+        return drawing_xml
+    def _correr(m):
+        col = int(m.group(1))
+        return f'<xdr:col>{col + delta if col >= 10 else col}</xdr:col>'
+    return re.sub(r'<xdr:col>(\d+)</xdr:col>', _correr, drawing_xml)
+
+
 def _altura_fila_actual(sheet_xml, fila):
     """Altura actual (pt) de una fila en el XML de la hoja."""
     m = re.search(r'<row\s+r="' + str(fila) + r'"[^>]*>', sheet_xml)
@@ -721,6 +799,13 @@ def generar_formato(datos, plantilla_path, fotos_bytes, carpeta_salida=None):
         with open(ruta_styles, 'w', encoding='utf-8') as f:
             f.write(styles_xml)
 
+        # Columnas de muestras según la cantidad (2, 3, 5...)
+        valores = list(datos.get('valores') or
+                       [datos.get('m1', ''), datos.get('m2', ''), datos.get('m3', '')])
+        n_muestras = max(1, len(valores))
+        sheet_xml = _ajustar_columnas_muestras(sheet_xml, n_muestras)
+        col_resultado = _letra_col(8 + n_muestras)
+
         # 3) Corrección de la palabra "Responsable" (la plantilla trae "Reponsable")
         sheet_xml, _ = _poner_valor(sheet_xml, 'B6', 'Responsable de evaluación:')
 
@@ -733,29 +818,32 @@ def generar_formato(datos, plantilla_path, fotos_bytes, carpeta_salida=None):
             'I8': (datos.get('prueba', ''), mapa_xf['I8']),
             'C12': (datos.get('codigo', ''), None),
             'G12': (datos.get('clave', ''), mapa_xf['G12']),
-            'K12': (datos.get('cantidad', ''), mapa_xf['K12']),
             'B18': (datos.get('caracteristica', ''), mapa_xf['B18']),
             'F18': (datos.get('especificacion', ''), mapa_xf['F18']),
             'B33': (((datos.get('observaciones') or '').strip() or 'NA'), mapa_xf['B33']),
         }
+        sheet_xml, _ = _poner_valor(
+            sheet_xml, 'I12',
+            f"Cantidad de muestras a evaluar: {datos.get('cantidad', '')}")
         for ref, (valor, s_nuevo) in mapa.items():
             if valor is not None and str(valor).strip() != '':
                 sheet_xml, _ = _poner_valor(sheet_xml, ref, str(valor), s_nuevo)
 
-        # M1/M2/M3 y resultado: verde si OK/CUMPLE, rojo si NO OK/NO CUMPLE
-        for ref, clave, ok_key, no_key in [
-                ('H18', 'm1', 'M_OK', 'M_NO'),
-                ('I18', 'm2', 'M_OK', 'M_NO'),
-                ('J18', 'm3', 'J_OK', 'J_NO')]:
-            valor = datos.get(clave, '')
+        # Encabezados M1..Mn y valores: verde si OK, rojo si NO OK
+        for i, valor in enumerate(valores):
+            letra = _letra_col(8 + i)
+            sheet_xml, _ = _poner_valor(sheet_xml, f'{letra}17', f'M{i + 1}')
             if valor is not None and str(valor).strip() != '':
+                ok_key = 'J_OK' if i == n_muestras - 1 else 'M_OK'
+                no_key = 'J_NO' if i == n_muestras - 1 else 'M_NO'
                 s_nuevo = mapa_xf[ok_key] if _es_ok(valor) else mapa_xf[no_key]
-                sheet_xml, _ = _poner_valor(sheet_xml, ref, str(valor), s_nuevo)
+                sheet_xml, _ = _poner_valor(sheet_xml, f'{letra}18', str(valor), s_nuevo)
 
         resultado = datos.get('resultado', '')
         if resultado is not None and str(resultado).strip() != '':
             s_nuevo = mapa_xf['K_OK'] if _es_cumple(resultado) else mapa_xf['K_NO']
-            sheet_xml, _ = _poner_valor(sheet_xml, 'K18', str(resultado), s_nuevo)
+            sheet_xml, _ = _poner_valor(
+                sheet_xml, f'{col_resultado}18', str(resultado), s_nuevo)
 
         # 4b) Eliminar el espacio en blanco de RESULTADOS: ocultar las filas
         # vacías 19-22 (la app solo llena la fila 18) y pasar el borde grueso
@@ -795,10 +883,18 @@ def generar_formato(datos, plantilla_path, fotos_bytes, carpeta_salida=None):
 
         with open(ruta_sheet, 'w', encoding='utf-8') as f:
             f.write(sheet_xml)
+        if n_muestras != 3:
+            ruta_wb = os.path.join(tmp, 'xl', 'workbook.xml')
+            with open(ruta_wb, encoding='utf-8') as f:
+                wb_xml = f.read()
+            wb_xml = wb_xml.replace(
+                '$M$39', f'${_letra_col(13 + n_muestras - 3)}$39')
+            with open(ruta_wb, 'w', encoding='utf-8') as f:
+                f.write(wb_xml)
 
         # 6) Dibujo: casilla + fotos
         with open(ruta_drawing, encoding='utf-8') as f:
-            drawing_xml = f.read()
+            drawing_xml = _correr_drawing_muestras(f.read(), n_muestras)
 
         casilla = CASILLA_CONFORME if datos.get('conforme', True) else CASILLA_NO_CONFORME
         drawing_xml, _ = _marcar_casilla(drawing_xml, casilla[0], casilla[1])
