@@ -16,7 +16,7 @@ import urllib.parse
 
 # --- Pruebas mensuales: catálogo precargado y generador por plantilla FO-ACP-090 Rev. 1 ---
 try:
-    from catalogo_pruebas import PRUEBAS_MENSUALES
+    from catalogo_pruebas import PRUEBAS_MENSUALES, ASIGNACIONES_PRUEBAS
     from generar_formato import generar_formato as _generar_formato_plantilla
     import os as _os_pm
     _PLANTILLA_PM = _os_pm.path.join(_os_pm.path.dirname(_os_pm.path.abspath(__file__)), "plantilla_fo_acp_090.xlsx")
@@ -69,6 +69,7 @@ try:
             return f.read()
 except Exception:
     PRUEBAS_MENSUALES = []
+    ASIGNACIONES_PRUEBAS = []
     generar_pdf_prueba = None
 
 # --- Soporte HEIC/HEIF: registrar el opener una sola vez al arrancar ---
@@ -1100,13 +1101,51 @@ with tab_pruebas:
         def _etiqueta_prueba(p):
             return f"{p['clave']} — {p['prueba']} (código {p['codigo']})"
 
+        # Filtro por inspector asignado (base de asignadas) o catálogo completo
+        nombres_asignados = sorted({a["inspector"] for a in ASIGNACIONES_PRUEBAS})
+        pm_filtro = st.selectbox(
+            "👤 Pruebas asignadas a",
+            ["Todas las pruebas"] + nombres_asignados,
+            key="pm_filtro_inspector",
+        )
+        def _norm_pm(t):
+            import unicodedata as _ud, re as _re
+            t = _ud.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().lower()
+            return _re.sub(r"[^a-z0-9]+", " ", t).strip()
+        def _canon_pm(t):
+            t = _norm_pm(t)
+            for _k in ("ataque quimico", "reversion termica", "termofusion", "hidrostatica", "montaje", "rigidez", "degradacion", "impacto", "tension"):
+                if _k in t:
+                    return _k
+            return t
+        def _clave_pm(codigo, prueba):
+            return (str(codigo).replace(" ", ""), _canon_pm(prueba))
+        if pm_filtro == "Todas las pruebas":
+            indices_pm = list(range(len(PRUEBAS_MENSUALES)))
+            asignacion_sel = None
+        else:
+            asignaciones_insp = [a for a in ASIGNACIONES_PRUEBAS if a["inspector"] == pm_filtro]
+            indices_pm = []
+            for a in asignaciones_insp:
+                for i, p in enumerate(PRUEBAS_MENSUALES):
+                    if _clave_pm(p["codigo"], p["prueba"]) == _clave_pm(a["codigo"], a["prueba"]):
+                        indices_pm.append(i)
+                        break
+            asignacion_sel = asignaciones_insp
         idx_prueba = st.selectbox(
             "📌 Selecciona el código de la prueba",
-            list(range(len(PRUEBAS_MENSUALES))),
+            indices_pm,
             format_func=lambda i: _etiqueta_prueba(PRUEBAS_MENSUALES[i]),
             key="pm_prueba",
         )
         prueba_sel = PRUEBAS_MENSUALES[idx_prueba]
+        # Frecuencia de la asignación elegida, si aplica
+        pm_frecuencia_asignada = None
+        if asignacion_sel:
+            for a in asignacion_sel:
+                if _clave_pm(a["codigo"], a["prueba"]) == _clave_pm(prueba_sel["codigo"], prueba_sel["prueba"]):
+                    pm_frecuencia_asignada = a["frecuencia"]
+                    break
 
         st.markdown("**Datos de la prueba** *(se llenan solos al elegir el código)*")
         col_a, col_b = st.columns(2)
@@ -1117,8 +1156,11 @@ with tab_pruebas:
         with col_b:
             st.markdown(f"**Planta:** {prueba_sel['planta']}")
             st.markdown(f"**Cantidad de muestras:** {prueba_sel['muestras']}")
+            _opciones_per = ["Mensual", "Trimestral", "Semanal", "Quincenal"]
             pm_periodicidad = st.selectbox(
-                "Periodicidad de la prueba", ["Mensual", "Semanal", "Quincenal"], index=0, key="pm_periodicidad"
+                "Periodicidad de la prueba", _opciones_per,
+                index=_opciones_per.index(pm_frecuencia_asignada) if pm_frecuencia_asignada in _opciones_per else 0,
+                key="pm_periodicidad",
             )
 
         st.markdown(f"**Característica:** {prueba_sel['caracteristica']}")
