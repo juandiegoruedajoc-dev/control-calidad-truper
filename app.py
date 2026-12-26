@@ -61,7 +61,10 @@ try:
             "observaciones": datos.get("observaciones", ""),
         }
         salida = _tf.mkdtemp(prefix="pm_salida_")
-        _xlsx, ruta_pdf, _n = _generar_formato_plantilla(
+        # Recargar el generador para no usar una versión en caché del servidor
+        import importlib as _il_pm, generar_formato as _gf_pm
+        _il_pm.reload(_gf_pm)
+        _xlsx, ruta_pdf, _n = _gf_pm.generar_formato(
             datos_formato, _PLANTILLA_PM, list(datos.get("fotos") or []), carpeta_salida=salida)
         with open(ruta_pdf, "rb") as f:
             return f.read()
