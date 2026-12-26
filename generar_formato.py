@@ -586,6 +586,12 @@ def _ajustar_columnas_muestras(sheet_xml, n):
                 mn += delta; mx += delta
             return f'<col min="{mn}" max="{mx}"'
         sheet_xml = re.sub(r'<col min="(\d+)" max="(\d+)"', _correr_col, sheet_xml)
+    if delta < 0:
+        # Cantidad: etiqueta en I12 y valor en J12 (sin merge que lo tape);
+        # Planta y Prueba conservan su línea hasta la columna K
+        sheet_xml = sheet_xml.replace('<mergeCell ref="I12:J12" />', '')
+        sheet_xml = sheet_xml.replace('ref="J6:J6"', 'ref="J6:K6"')
+        sheet_xml = sheet_xml.replace('ref="I8:J8"', 'ref="I8:K8"')
     sheet_xml = sheet_xml.replace(
         'ref="H16:J16"', f'ref="H16:{_letra_col(7 + n)}16"')
     # ancho del bloque Valor (H..) repartido entre n columnas
@@ -595,28 +601,83 @@ def _ajustar_columnas_muestras(sheet_xml, n):
         for i in range(n))
     sheet_xml = re.sub(r'<col min="8" max="10"[^/]*/>', cols_nuevas, sheet_xml, count=1)
     if delta > 0:
-        # celdas nuevas para M4..Mn en filas 16, 17 y 18 (estilos de la plantilla)
-        for fila, estilo in ((16, 62), (17, 20), (18, 5)):
+        # Celdas nuevas en las columnas insertadas, en todas las filas,
+        # copiando el estilo (bordes) de la celda J de cada fila; sin
+        # esto los bordes del formato se cortan a la derecha.
+        def _completar_fila(m):
+            fila_xml = m.group(0)
+            num = m.group(1)
+            mj = re.search(r'<c r="J' + num + r'"(?: s="(\d+)")?', fila_xml)
+            if not mj:
+                return fila_xml
+            estilo = mj.group(1)
+            s_attr = f' s="{estilo}"' if estilo else ''
             nuevas = ''.join(
-                f'<c r="{_letra_col(8 + i)}{fila}" s="{estilo}"/>'
+                f'<c r="{_letra_col(8 + i)}{num}"{s_attr}/>'
                 for i in range(3, n))
-            # insertar antes de la celda Resultado de esa fila
-            ref_res = f'{_letra_col(8 + n)}{fila}'
-            sheet_xml = re.sub(r'(<c r="' + ref_res + r'")',
-                               nuevas + r'\1', sheet_xml, count=1)
+            ref_res = f'{_letra_col(8 + n)}{num}'
+            if f'<c r="{ref_res}"' in fila_xml:
+                return fila_xml.replace(f'<c r="{ref_res}"',
+                                        nuevas + f'<c r="{ref_res}"', 1)
+            return fila_xml.replace('</row>', nuevas + '</row>', 1)
+        sheet_xml = re.sub(r'<row r="(\d+)"[^>]*>.*?</row>',
+                           _completar_fila, sheet_xml, flags=re.S)
+        # Cantidad: el valor va en K12:L12 con línea negra debajo solo
+        # del valor (como en Código y Clave), no desde la etiqueta
+        sheet_xml = sheet_xml.replace(
+            'ref="I12:J12"', 'ref="I12:J12"')
+        sheet_xml = sheet_xml.replace(
+            '</mergeCells>',
+            f'<mergeCell ref="K12:{_letra_col(10 + delta)}12"/></mergeCells>', 1)
+        mg12 = re.search(r'<c r="G12"(?: s="(\d+)")?', sheet_xml)
+        if mg12 and mg12.group(1):
+            for col in range(11, 11 + delta):
+                sheet_xml = re.sub(
+                    r'(<c r="' + _letra_col(col) + r'12")(?: s="\d+")?',
+                    r'\1 s="' + mg12.group(1) + '"', sheet_xml, count=1)
+        mj12 = re.search(r'<c r="J12"(?: s="(\d+)")?', sheet_xml)
+        if mj12 and mj12.group(1):
+            sheet_xml = re.sub(
+                r'(<c r="' + _letra_col(11 + delta) + r'12") s="\d+"',
+                r'\1 s="' + mj12.group(1) + '"', sheet_xml, count=1)
     return sheet_xml
 
 
 def _correr_drawing_muestras(drawing_xml, n):
-    """Corre anclas del dibujo en columnas >= K según n muestras."""
-    delta = n - 3
-    if delta == 0:
-        return drawing_xml
-    def _correr(m):
-        col = int(m.group(1))
-        return f'<xdr:col>{col + delta if col >= 10 else col}</xdr:col>'
-    return re.sub(r'<xdr:col>(\d+)</xdr:col>', _correr, drawing_xml)
+    """Reubica las anclas del dibujo conservando su posición absoluta.
 
+    Al cambiar el número de columnas de muestras cambian los anchos de
+    H en adelante; sin esto las casillas Conforme/No Conforme y las
+    firmas se mueven de lugar.
+    """
+    if n == 3:
+        return drawing_xml
+    anchos_orig = [1.74609375, 10.76171875, 11.43359375, 2.015625,
+                   11.43359375, 10.76171875, 10.76171875,
+                   14.2578125, 14.2578125, 14.2578125,
+                   11.43359375, 2.82421875, 1.8828125]
+    anchos_nuevos = (anchos_orig[:7] + [14.2578125 * 3 / n] * n +
+                     anchos_orig[10:])
+    def _prefijos(anchos):
+        pref = [0]
+        for a in anchos:
+            pref.append(pref[-1] + _col_emu(a))
+        return pref
+    pref_orig = _prefijos(anchos_orig)
+    pref_nuevo = _prefijos(anchos_nuevos)
+    def _reubicar(m):
+        col, off = int(m.group(1)), int(m.group(2))
+        if col >= len(pref_orig):
+            return m.group(0)
+        x_abs = pref_orig[col] + off
+        nuevo_col = 0
+        while (nuevo_col + 1 < len(pref_nuevo) and
+               pref_nuevo[nuevo_col + 1] <= x_abs):
+            nuevo_col += 1
+        return (f'<xdr:col>{nuevo_col}</xdr:col>'
+                f'<xdr:colOff>{x_abs - pref_nuevo[nuevo_col]}</xdr:colOff>')
+    return re.sub(r'<xdr:col>(\d+)</xdr:col><xdr:colOff>(\d+)</xdr:colOff>',
+                  _reubicar, drawing_xml)
 
 def _altura_fila_actual(sheet_xml, fila):
     """Altura actual (pt) de una fila en el XML de la hoja."""
@@ -823,8 +884,10 @@ def generar_formato(datos, plantilla_path, fotos_bytes, carpeta_salida=None):
             'B33': (((datos.get('observaciones') or '').strip() or 'NA'), mapa_xf['B33']),
         }
         sheet_xml, _ = _poner_valor(
-            sheet_xml, 'I12',
-            f"Cantidad de muestras a evaluar: {datos.get('cantidad', '')}")
+            sheet_xml, 'I12', 'Cantidad de muestras a evaluar:')
+        sheet_xml, _ = _poner_valor(
+            sheet_xml, 'K12' if n_muestras >= 3 else 'J12',
+            datos.get('cantidad', ''), mapa_xf['K12'])
         for ref, (valor, s_nuevo) in mapa.items():
             if valor is not None and str(valor).strip() != '':
                 sheet_xml, _ = _poner_valor(sheet_xml, ref, str(valor), s_nuevo)
@@ -894,10 +957,11 @@ def generar_formato(datos, plantilla_path, fotos_bytes, carpeta_salida=None):
 
         # 6) Dibujo: casilla + fotos
         with open(ruta_drawing, encoding='utf-8') as f:
-            drawing_xml = _correr_drawing_muestras(f.read(), n_muestras)
+            drawing_xml = f.read()
 
         casilla = CASILLA_CONFORME if datos.get('conforme', True) else CASILLA_NO_CONFORME
         drawing_xml, _ = _marcar_casilla(drawing_xml, casilla[0], casilla[1])
+        drawing_xml = _correr_drawing_muestras(drawing_xml, n_muestras)
 
         # Firmas: Elaboró = responsable de la prueba; Aprobó jefe y gerente fijos
         from xml.sax.saxutils import escape as _esc
