@@ -1076,6 +1076,7 @@ with tab_entrega_turno:
 with tab_pruebas:
     st.header("🧪 Pruebas mensuales — Formato FO-ACP-090 Rev. 1")
     st.markdown("Selecciona el código y todo se llena solo. Solo confirma tu nombre, los resultados y sube las fotos de evidencia para descargar el formato en PDF.")
+    st.caption("Formato FO-ACP-090 según cantidad de muestras: 2, 3 o 5 probetas.")
 
     if not PRUEBAS_MENSUALES or generar_pdf_prueba is None:
         st.error("⚠️ No se pudo cargar el catálogo de pruebas o el generador PDF. Revisa que los archivos catalogo_pruebas.py y generar_formato.py estén en el repositorio (y que LibreOffice esté instalado).")
