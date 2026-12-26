@@ -803,6 +803,16 @@ def generar_formato(datos, plantilla_path, fotos_bytes, carpeta_salida=None):
         casilla = CASILLA_CONFORME if datos.get('conforme', True) else CASILLA_NO_CONFORME
         drawing_xml, _ = _marcar_casilla(drawing_xml, casilla[0], casilla[1])
 
+        # Firmas: Elaboró = responsable de la prueba; Aprobó jefe y gerente fijos
+        from xml.sax.saxutils import escape as _esc
+        _firmas = [datos.get('responsable', ''),
+                   'Ing. José Antonio Hernández del Valle',
+                   'Ing. Raúl Valdez Escamilla']
+        for _nombre in _firmas:
+            drawing_xml = drawing_xml.replace(
+                '<a:t>Nombre y  firma</a:t>',
+                f'<a:t>{_esc(str(_nombre))}</a:t>', 1)
+
         fotos_insertadas = 0
         if fotos_bytes:
             pref_col, pref_fila = _leer_metricas(sheet_xml)

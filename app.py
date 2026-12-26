@@ -1094,7 +1094,7 @@ with tab_pruebas:
             ("Ing. Yesenia Hernandez De Jesus", "yesenia_hernandez"),
             ("Ing. Jorge Luis Henkel", "jorge_henkel"),
             ("Ing. Genaro Vega", "genaro_vega"),
-            ("Ing. Juan Diego Hernández", "juan"),
+            ("Ing. Juan Diego Hernández Rueda", "juan"),
             ("Ing. Emir Alexis Navarro Castillo", "emir_navarro"),
         ]
 
@@ -1172,6 +1172,13 @@ with tab_pruebas:
         with col_f:
             pm_fecha = st.date_input("Fecha de evaluación", value=ahora_local().date(), key="pm_fecha")
         with col_i:
+            # Si se filtró por inspector, el responsable es ese mismo inspector
+            if pm_filtro != "Todas las pruebas" and st.session_state.get("_pm_filtro_prev") != pm_filtro:
+                for _i, (_nombre, _key) in enumerate(INSPECTORES_PM):
+                    if _norm_pm(_nombre).replace("ing ", "", 1) == _norm_pm(pm_filtro):
+                        st.session_state["pm_inspector"] = _i
+                        break
+            st.session_state["_pm_filtro_prev"] = pm_filtro
             pm_inspector_idx = st.selectbox(
                 "Responsable de evaluación",
                 list(range(len(INSPECTORES_PM))),
@@ -1204,6 +1211,8 @@ with tab_pruebas:
             index=0 if conforme_sugerido else 1, horizontal=True, key="pm_conforme",
         )
 
+        if "pm_observaciones" not in st.session_state:
+            st.session_state["pm_observaciones"] = "NA"
         pm_observaciones = st.text_area("Observaciones generales", key="pm_observaciones", height=90)
 
         st.divider()
