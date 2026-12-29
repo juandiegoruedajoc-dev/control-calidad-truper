@@ -1375,10 +1375,13 @@ with tab_revision_lpt:
                         if _es_frente:
                             # Solo cuentan renglones con nombre de
                             # inspector, fecha y hora.
-                            # Umbrales altos para que la línea diagonal
-                            # de cancelación no cuente como renglón usado.
-                            _usado = (_vals[0] > 0.12 and _vals[1] > 0.058
-                                      and _vals[2] > 0.07)
+                            # Inspector, fecha y hora, confirmados con
+                            # código y clave: la diagonal de cancelación
+                            # deja poca tinta en código/clave y no cuenta.
+                            _usado = (_vals[0] > 0.08 and _vals[1] > 0.04
+                                      and _vals[2] > 0.05
+                                      and _vals[3] > 0.09
+                                      and _vals[4] > 0.08)
                         else:
                             # El reverso usa los mismos renglones que su
                             # frente (página anterior del PDF).
