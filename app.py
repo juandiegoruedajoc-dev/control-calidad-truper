@@ -634,8 +634,8 @@ def render_tab(reglas, tab_key, validar_espesor_individual=True, min_aplastamien
             threading.Thread(target=enviar_app_google_sheets, args=(datos_registro,)).start()
 
 # --- Tab Layout ---
-tab_cpvc, tab_estante, tab_pvc, tab_pvc_rd, tab_ppr, tab_cespol, tab_rafia, tab_equipos, tab_entrega_turno, tab_pruebas = st.tabs([
-    "CPVC", "Tubo de Estante", "PVC Cédula 40", "PVC RD", "PPR", "Tubo de Céspol", "Rafia", "Equipos de medición", "📝 Entrega de Turno", "🧪 Pruebas mensuales"
+tab_cpvc, tab_estante, tab_pvc, tab_pvc_rd, tab_ppr, tab_cespol, tab_rafia, tab_equipos, tab_entrega_turno, tab_pruebas, tab_revision_lpt = st.tabs([
+    "CPVC", "Tubo de Estante", "PVC Cédula 40", "PVC RD", "PPR", "Tubo de Céspol", "Rafia", "Equipos de medición", "📝 Entrega de Turno", "🧪 Pruebas mensuales", "🔎 Revisión LPT"
 ])
 
 with tab_cpvc:
@@ -1301,3 +1301,152 @@ with tab_pruebas:
                 )
             except Exception as e:
                 st.error(f"⚠️ No se pudo generar el PDF: {e}")
+with tab_revision_lpt:
+    st.header("🔎 Revisión de registros antes de archivo muerto")
+    st.caption(
+        "Sube el PDF escaneado (o la foto de la hoja) y revisa página por "
+        "página: marca las casillas que quedaron en blanco en cada renglón "
+        "usado. El archivo no queda listo para archivo muerto hasta que no "
+        "haya blancos o estén corregidos con dato, NA o cancelación."
+    )
+    lpt_formato = st.selectbox(
+        "Formato del registro",
+        ["PVC Cédula 40 PT (R-PVC-C40-PT) — frente",
+         "PVC Cédula 40 PT (R-PVC-C40-PT) — reverso",
+         "Liberación de Producto Terminado (R-TEST-LPT)"],
+        key="lpt_formato")
+
+    col_lpt_1, col_lpt_2 = st.columns(2)
+    with col_lpt_1:
+        lpt_inspector = st.text_input("Nombre del inspector", key="lpt_inspector")
+        lpt_codigo = st.text_input("Código del PT o semiterminado", key="lpt_codigo")
+    with col_lpt_2:
+        lpt_mes = st.text_input(
+            "Mes del registro (ej. noviembre 2026)", key="lpt_mes")
+        lpt_renglones = st.number_input(
+            "Renglones usados en la hoja", min_value=1, max_value=40,
+            value=14, step=1, key="lpt_renglones")
+
+    lpt_foto = st.file_uploader(
+        "PDF escaneado o foto de la hoja para revisarla aquí mismo",
+        type=["pdf", "png", "jpg", "jpeg", "heic", "heif", "webp"],
+        key="lpt_foto",
+    )
+    lpt_pagina = 1
+    if lpt_foto and str(getattr(lpt_foto, "name", "")).lower().endswith(".pdf"):
+        try:
+            import fitz as _fitz_lpt
+            _doc_lpt = _fitz_lpt.open(stream=lpt_foto.getvalue(),
+                                      filetype="pdf")
+            st.success(f"✔ PDF cargado: {len(_doc_lpt)} páginas")
+            lpt_pagina = st.number_input(
+                "Página a revisar", min_value=1,
+                max_value=max(1, len(_doc_lpt)), value=1, step=1,
+                key="lpt_pagina")
+            _pix = _doc_lpt[int(lpt_pagina) - 1].get_pixmap(dpi=150)
+            st.image(_pix.tobytes("png"),
+                     caption=f"Página {int(lpt_pagina)} de {len(_doc_lpt)}",
+                     use_container_width=True)
+        except Exception as _e_lpt:
+            st.warning(f"No se pudo mostrar el PDF: {_e_lpt}")
+    elif lpt_foto:
+        try:
+            st.image(lpt_foto, caption="Hoja en revisión",
+                     use_container_width=True)
+        except Exception:
+            st.caption(f"Foto cargada: {getattr(lpt_foto, 'name', '')}")
+
+    st.divider()
+    st.markdown("**Encabezado** — marca lo que quedó en blanco:")
+    campos_encabezado = [
+        "Nombre del inspector", "Código del PT o semiterminado", "Proceso",
+        "Clave del PT o semiterminado", "Liberación de producto terminado",
+    ]
+    blancos_encabezado = st.multiselect(
+        "Casillas del encabezado en blanco", campos_encabezado,
+        key="lpt_blancos_encabezado")
+
+    st.divider()
+    st.markdown(
+        "**Renglones usados** — en cada renglón marca las casillas en blanco. "
+        "Si un renglón está completo, déjalo sin marcar y palomea «Revisado».")
+    if "frente" in lpt_formato:
+        columnas_lpt = [
+            "Inspector", "Fecha", "Hora", "Código", "Clave",
+            "Tipo de inspección (LPP/IP/IPT)",
+            "Prueba de ensamble en la boca", "Prueba de ensamble en la espiga",
+            "Se sacó muestra del tubo", "Aplastamiento",
+            "1. Diámetro externo", "2. Ovalidad máxima",
+            "3. Espesor de pared",
+        ]
+    elif "reverso" in lpt_formato:
+        columnas_lpt = [
+            "4. Longitud mínima de la bocina", "5. Longitud", "Color",
+            "Apariencia del tubo", "Marcado del tubo",
+            "Apariencia del marcado",
+            "Lectura y validación del código de barras",
+            "Resultado (C/NC)", "Observaciones",
+        ]
+    else:
+        columnas_lpt = [
+            "Fecha", "Turno", "Hora", "Cantidad inspeccionada",
+            "Piezas por inner", "Etiqueta de trazabilidad máster",
+            "Contenido por bolsa máster", "Bolsas máster por tarima",
+            "Resultado (C/NC)", "Observaciones",
+        ]
+    hallazgos = []
+    renglones_revisados = 0
+    for i in range(1, int(lpt_renglones) + 1):
+        col_rev, col_blancos = st.columns([1, 3])
+        with col_rev:
+            revisado = st.checkbox(f"Renglón {i} revisado",
+                                   key=f"lpt_rev_{lpt_formato}_{int(lpt_pagina)}_{i}")
+        with col_blancos:
+            blancos = st.multiselect(
+                f"Casillas en blanco del renglón {i}", columnas_lpt,
+                key=f"lpt_blancos_{lpt_formato}_{int(lpt_pagina)}_{i}",
+                label_visibility="collapsed",
+                placeholder=f"Casillas en blanco del renglón {i} (ninguna = completo)")
+        if revisado:
+            renglones_revisados += 1
+        for campo in blancos:
+            hallazgos.append({"Renglón": i, "Casilla en blanco": campo})
+
+    st.divider()
+    total_blancos = len(blancos_encabezado) + len(hallazgos)
+    faltan_revisar = int(lpt_renglones) - renglones_revisados
+    if total_blancos:
+        st.error(
+            f"⛔ No escanear todavía: {total_blancos} casilla(s) en blanco. "
+            "Corrige en la hoja con el dato, NA o cancelación y vuelve a revisar.")
+        filas_resumen = (
+            [{"Renglón": "Encabezado", "Casilla en blanco": c}
+             for c in blancos_encabezado] + hallazgos)
+        st.dataframe(pd.DataFrame(filas_resumen), use_container_width=True,
+                     hide_index=True)
+    elif faltan_revisar:
+        st.warning(
+            f"⚠️ Sin blancos marcados, pero faltan {faltan_revisar} renglón(es) "
+            "por palomear como revisados.")
+    else:
+        st.success(
+            "✅ Hoja revisada sin casillas en blanco: lista para escanear "
+            "y subir a archivo muerto.")
+
+    if st.button("⬇️ Preparar resumen de revisión (CSV)",
+                 key="lpt_resumen", use_container_width=True):
+        filas_csv = (
+            [{"Renglón": "Encabezado", "Casilla en blanco": c}
+             for c in blancos_encabezado] + hallazgos)
+        if not filas_csv:
+            filas_csv = [{"Renglón": "Todos",
+                          "Casilla en blanco": "Sin blancos"}]
+        df_resumen = pd.DataFrame(filas_csv)
+        df_resumen.insert(0, "Inspector", lpt_inspector)
+        df_resumen.insert(1, "Código PT", lpt_codigo)
+        df_resumen.insert(2, "Mes", lpt_mes)
+        st.download_button(
+            "Descargar resumen CSV",
+            data=df_resumen.to_csv(index=False).encode("utf-8-sig"),
+            file_name="revision_lpt.csv", mime="text/csv",
+            use_container_width=True, key="lpt_descargar")
