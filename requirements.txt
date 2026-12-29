@@ -4,3 +4,4 @@ pillow-heif
 reportlab
 Pillow
 PyMuPDF
+numpy

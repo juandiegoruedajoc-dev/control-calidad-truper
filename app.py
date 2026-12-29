@@ -1356,6 +1356,100 @@ with tab_revision_lpt:
         except Exception:
             st.caption(f"Foto cargada: {getattr(lpt_foto, 'name', '')}")
 
+    if lpt_foto and str(getattr(lpt_foto, "name", "")).lower().endswith(".pdf"):
+        st.divider()
+        st.markdown("**🤖 Detección automática de posibles blancos**")
+        st.caption(
+            "Analiza la tinta de cada casilla del formato PVC frente/reverso "
+            "en todas las páginas. Marca posibles blancos para confirmar a "
+            "la vista; la letra muy clara o una hoja chueca puede dar falsos "
+            "avisos.")
+        if st.button("🔎 Detectar blancos en todo el PDF",
+                     key="lpt_detectar", use_container_width=True):
+            try:
+                import fitz as _fitz_det
+                import numpy as _np_det
+                _doc_det = _fitz_det.open(stream=lpt_foto.getvalue(),
+                                          filetype="pdf")
+                _frente_x = [67, 140, 193, 246, 312, 402, 451, 495, 544,
+                             748, 952, 1156, 1361, 1566, 1769, 1975]
+                _frente_n = ["Inspector", "Fecha", "Hora", "Código", "Clave",
+                             "LPP", "IP", "IPT", "Ensamble boca",
+                             "Ensamble espiga", "Muestra", "Aplastamiento",
+                             "Diámetro externo", "Ovalidad máxima",
+                             "Espesor de pared"]
+                _reverso_x = [60, 270, 481, 692, 903, 1115, 1326, 1535,
+                              1623, 1975]
+                _reverso_n = ["Longitud bocina", "Longitud", "Color",
+                              "Apariencia del tubo", "Marcado del tubo",
+                              "Apariencia del marcado", "Código de barras",
+                              "Resultado (C/NC)", "Observaciones"]
+                _hallazgos_auto = []
+                _progreso = st.progress(0)
+                for _p in range(len(_doc_det)):
+                    _pix_det = _doc_det[_p].get_pixmap(dpi=120,
+                                                       colorspace=_fitz_det.csGRAY)
+                    _img = _np_det.frombuffer(
+                        _pix_det.samples, dtype=_np_det.uint8).reshape(
+                            _pix_det.height, _pix_det.width)
+                    _alto, _ancho = _img.shape
+                    _es_frente = (_p % 2 == 0)
+                    _xs = [x / 2200 * _ancho for x in
+                           (_frente_x if _es_frente else _reverso_x)]
+                    _nombres = _frente_n if _es_frente else _reverso_n
+                    _y0 = (590 if _es_frente else 650) / 1700 * _alto
+                    _rh = 37 / 1700 * _alto
+                    _huecos = 0
+                    for _r in range(20):
+                        _vals = []
+                        for _j in range(len(_nombres)):
+                            _celda = _img[
+                                int(_y0 + _r * _rh + 2):
+                                int(_y0 + (_r + 1) * _rh - 2),
+                                int(_xs[_j] + 2):int(_xs[_j + 1] - 2)]
+                            _vals.append(
+                                float((_celda < 170).mean())
+                                if _celda.size else 0.0)
+                        if _es_frente:
+                            _usado = _vals[0] > 0.06
+                        else:
+                            _usado = (_vals[2] > 0.025 or _vals[7] > 0.01
+                                      or _vals[8] > 0.01)
+                        if not _usado:
+                            _huecos += 1
+                            if _huecos >= 2 and _r > 2:
+                                break
+                            continue
+                        _huecos = 0
+                        for _j, _v in enumerate(_vals):
+                            if _v < 0.004:
+                                _hallazgos_auto.append({
+                                    "Página": _p + 1,
+                                    "Lado": "Frente" if _es_frente else "Reverso",
+                                    "Renglón": _r + 1,
+                                    "Posible casilla en blanco": _nombres[_j],
+                                })
+                    _progreso.progress((_p + 1) / len(_doc_det))
+                if _hallazgos_auto:
+                    st.error(
+                        f"⛔ {len(_hallazgos_auto)} posible(s) casilla(s) en "
+                        "blanco. Confirma cada una en su página antes de "
+                        "subir a archivo muerto.")
+                    _df_auto = pd.DataFrame(_hallazgos_auto)
+                    st.dataframe(_df_auto, use_container_width=True,
+                                 hide_index=True)
+                    st.download_button(
+                        "⬇️ Descargar posibles blancos (CSV)",
+                        data=_df_auto.to_csv(index=False).encode("utf-8-sig"),
+                        file_name="posibles_blancos_registros.csv",
+                        mime="text/csv", use_container_width=True,
+                        key="lpt_auto_csv")
+                else:
+                    st.success(
+                        "✅ No se detectaron casillas en blanco en el PDF.")
+            except Exception as _e_det:
+                st.warning(f"No se pudo hacer la detección automática: {_e_det}")
+
     st.divider()
     st.markdown("**Encabezado** — marca lo que quedó en blanco:")
     campos_encabezado = [
