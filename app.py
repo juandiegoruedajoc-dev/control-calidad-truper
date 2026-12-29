@@ -1343,6 +1343,8 @@ with tab_revision_lpt:
                               "Apariencia del marcado", "Código de barras",
                               "Resultado (C/NC)", "Observaciones"]
                 _hallazgos_auto = []
+                _resumen_hojas = []
+                _renglones_frente = set()
                 _progreso = st.progress(0, text="Revisando páginas…")
                 for _p in range(len(_doc_det)):
                     _pix_det = _doc_det[_p].get_pixmap(
@@ -1358,6 +1360,8 @@ with tab_revision_lpt:
                     _y0 = (590 if _es_frente else 650) / 1700 * _alto
                     _rh = 37 / 1700 * _alto
                     _huecos = 0
+                    _usados_hoja = []
+                    _blancos_antes = len(_hallazgos_auto)
                     for _r in range(20):
                         _vals = []
                         for _j in range(len(_nombres)):
@@ -1369,16 +1373,21 @@ with tab_revision_lpt:
                                 float((_celda < 170).mean())
                                 if _celda.size else 0.0)
                         if _es_frente:
-                            _usado = _vals[0] > 0.06
+                            # Solo cuentan renglones con nombre de
+                            # inspector, fecha y hora.
+                            _usado = (_vals[0] > 0.06 and _vals[1] > 0.008
+                                      and _vals[2] > 0.008)
                         else:
-                            _usado = (_vals[2] > 0.025 or _vals[7] > 0.01
-                                      or _vals[8] > 0.01)
+                            # El reverso usa los mismos renglones que su
+                            # frente (página anterior del PDF).
+                            _usado = _r in _renglones_frente
                         if not _usado:
                             _huecos += 1
                             if _huecos >= 2 and _r > 2:
                                 break
                             continue
                         _huecos = 0
+                        _usados_hoja.append(_r)
                         _requeridas = ([0, 1, 2, 3, 4, 8, 9, 12, 13, 14]
                                        if _es_frente
                                        else [1, 2, 3, 4, 5, 6, 7])
@@ -1395,10 +1404,31 @@ with tab_revision_lpt:
                                 "Renglón": _r + 1,
                                 "Casilla en blanco": "Tipo de inspección",
                             })
+                    if _es_frente:
+                        _renglones_frente = set(_usados_hoja)
+                    _resumen_hojas.append({
+                        "Página del PDF": _p + 1,
+                        "Renglones usados": len(_usados_hoja),
+                        "Casillas en blanco": (
+                            len(_hallazgos_auto) - _blancos_antes),
+                    })
                     _progreso.progress(
                         (_p + 1) / len(_doc_det),
                         text=f"Revisando página {_p + 1} de {len(_doc_det)}")
                 _progreso.empty()
+                _df_resumen = pd.DataFrame(_resumen_hojas)
+                st.markdown(
+                    f"**Renglones usados por hoja** — total: "
+                    f"{int(_df_resumen['Renglones usados'].sum())} "
+                    f"renglones en {len(_df_resumen)} páginas")
+                st.dataframe(_df_resumen, use_container_width=True,
+                             hide_index=True)
+                st.download_button(
+                    "⬇️ Descargar conteo por hoja (CSV)",
+                    data=_df_resumen.to_csv(index=False).encode("utf-8-sig"),
+                    file_name="conteo_renglones_por_hoja.csv",
+                    mime="text/csv", use_container_width=True,
+                    key="lpt_conteo_csv")
                 if _hallazgos_auto:
                     st.error(
                         f"⛔ Se encontraron {len(_hallazgos_auto)} posible(s) "
