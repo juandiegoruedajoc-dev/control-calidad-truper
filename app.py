@@ -1315,6 +1315,12 @@ with tab_revision_lpt:
         st.success(
             f"✔ Archivo cargado: {lpt_foto.name} "
             f"({lpt_foto.size / 1024 / 1024:.1f} MB)")
+        lpt_sensibilidad = st.selectbox(
+            "Qué tan estricta la revisión",
+            ["Solo errores claros (recomendado)", "Revisión completa"],
+            key="lpt_sensibilidad")
+        _umbral_blanco = (0.0015 if "claros" in lpt_sensibilidad
+                          else 0.004)
         if st.button("🔎 DETECTAR BLANCOS EN TODO EL PDF",
                      key="lpt_detectar", type="primary",
                      use_container_width=True):
@@ -1373,15 +1379,22 @@ with tab_revision_lpt:
                                 break
                             continue
                         _huecos = 0
-                        for _j, _v in enumerate(_vals):
-                            if _v < 0.004:
+                        _requeridas = ([0, 1, 2, 3, 4, 8, 9, 12, 13, 14]
+                                       if _es_frente
+                                       else [1, 2, 3, 4, 5, 6, 7])
+                        for _j in _requeridas:
+                            if _vals[_j] < _umbral_blanco:
                                 _hallazgos_auto.append({
-                                    "Página": _p + 1,
-                                    "Lado": ("Frente" if _es_frente
-                                             else "Reverso"),
+                                    "Página del PDF": _p + 1,
                                     "Renglón": _r + 1,
                                     "Casilla en blanco": _nombres[_j],
                                 })
+                        if _es_frente and max(_vals[5:8]) < _umbral_blanco:
+                            _hallazgos_auto.append({
+                                "Página del PDF": _p + 1,
+                                "Renglón": _r + 1,
+                                "Casilla en blanco": "Tipo de inspección",
+                            })
                     _progreso.progress(
                         (_p + 1) / len(_doc_det),
                         text=f"Revisando página {_p + 1} de {len(_doc_det)}")
