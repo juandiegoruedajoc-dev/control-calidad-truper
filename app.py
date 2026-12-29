@@ -1375,15 +1375,22 @@ with tab_revision_lpt:
                         if _es_frente:
                             # Solo cuentan renglones con nombre de
                             # inspector, fecha y hora.
-                            _usado = (_vals[0] > 0.06 and _vals[1] > 0.008
-                                      and _vals[2] > 0.008)
+                            # Umbrales altos para que la línea diagonal
+                            # de cancelación no cuente como renglón usado.
+                            _usado = (_vals[0] > 0.12 and _vals[1] > 0.058
+                                      and _vals[2] > 0.07)
                         else:
                             # El reverso usa los mismos renglones que su
                             # frente (página anterior del PDF).
                             _usado = _r in _renglones_frente
                         if not _usado:
+                            # Los renglones usados van seguidos desde
+                            # arriba: al primero sin inspector/fecha/hora
+                            # se termina la hoja.
+                            if _usados_hoja:
+                                break
                             _huecos += 1
-                            if _huecos >= 2 and _r > 2:
+                            if _huecos >= 2:
                                 break
                             continue
                         _huecos = 0
