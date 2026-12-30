@@ -1398,6 +1398,37 @@ with tab_revision_lpt:
                     _frente_u = True
                 else:
                     _rh_u = 37 / 1700 * _alto_u
+                # Cuadrícula automática siguiendo las líneas de la hoja:
+                # filas paralelas desde la primera línea bajo el encabezado
+                # y columnas en las líneas verticales detectadas.
+                _rowp_u = (_img_una < 170).mean(axis=1)
+                _hpicos_u = []
+                for _i_u in range(int(_y0_u) + 5, _alto_u - 5):
+                    if (_rowp_u[_i_u] > 0.25
+                            and _rowp_u[_i_u] >= _rowp_u[_i_u - 1]
+                            and _rowp_u[_i_u] >= _rowp_u[_i_u + 1]):
+                        if not _hpicos_u or _i_u - _hpicos_u[-1] > 8:
+                            _hpicos_u.append(_i_u)
+                _esp_u = [b - a for a, b in zip(_hpicos_u, _hpicos_u[1:])
+                          if 12 < b - a < 60]
+                if _esp_u:
+                    _esp_u.sort()
+                    _rh_u = float(_esp_u[len(_esp_u) // 2])
+                _colp_u = (_img_una[int(_y0_u):int(_y0_u + 320)] < 170
+                           ).mean(axis=0)
+                _vlineas_u = []
+                for _i_u in range(5, _ancho_u - 5):
+                    if (_colp_u[_i_u] > 0.3
+                            and _colp_u[_i_u] >= _colp_u[_i_u - 1]
+                            and _colp_u[_i_u] >= _colp_u[_i_u + 1]):
+                        if not _vlineas_u or _i_u - _vlineas_u[-1] > 12:
+                            _vlineas_u.append(_i_u)
+                if len(_vlineas_u) >= 6:
+                    _xs_u = [float(_x) for _x in _vlineas_u]
+                    _nombres_u = [f"Columna {_k + 1}"
+                                  for _k in range(len(_xs_u) - 1)]
+                    _req_u = list(range(len(_nombres_u)))
+                    _combinada_u = False
                 _foto_u = _Img_una.fromarray(_img_una).convert("RGB")
                 _dib_u = _Draw_una.Draw(_foto_u)
                 _usados_u = 0
@@ -1413,7 +1444,9 @@ with tab_revision_lpt:
                         _vals_u.append(
                             float((_cel_u < 170).mean())
                             if _cel_u.size else 0.0)
-                    if _combinada_u:
+                    if _nombres_u and _nombres_u[0].startswith("Columna"):
+                        _usado_u = _vals_u[0] > 0.04
+                    elif _combinada_u:
                         _usado_u = (_vals_u[0] > 0.05 and _vals_u[2] > 0.05
                                     and _vals_u[3] > 0.05)
                     elif _frente_u:
