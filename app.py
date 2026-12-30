@@ -1429,11 +1429,9 @@ with tab_revision_lpt:
                                   for _k in range(len(_xs_u) - 1)]
                     _req_u = list(range(len(_nombres_u)))
                     _combinada_u = False
-                # Quitar rayas horizontales largas (el rayado que cruza
-                # varias casillas) para que no cuenten como tinta.
-                _img_una = _img_una.copy()
+                # El rayado horizontal largo cancela el renglón: esos
+                # renglones se excluyen, no se revisan.
                 _fila_dark_u = (_img_una < 190).mean(axis=1)
-                _img_una[_fila_dark_u > 0.45] = 255
                 _abajo_u = [r for r in _runs_u if r[0] > _y0_u + 100 and r[1] - r[0] > 15]
                 _limite_u = (_abajo_u[0][0] - _rh_u if _abajo_u
                              else _alto_u)
@@ -1459,6 +1457,13 @@ with tab_revision_lpt:
                             _vals_u.append(max(_sub_u) if _sub_u else 0.0)
                         else:
                             _vals_u.append(0.0)
+                    _banda_u = _fila_dark_u[
+                        int(_y0_u + _r_u * _rh_u + 3):
+                        int(_y0_u + (_r_u + 1) * _rh_u - 3)]
+                    _cancelado_u = bool(_banda_u.size
+                                        and _banda_u.max() > 0.45)
+                    if _cancelado_u:
+                        continue
                     if _nombres_u and _nombres_u[0].startswith("Columna"):
                         _usado_u = _vals_u[0] > 0.04
                     elif _combinada_u:
