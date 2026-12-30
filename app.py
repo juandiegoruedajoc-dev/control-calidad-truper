@@ -1389,9 +1389,9 @@ with tab_revision_lpt:
                                   "Código de barras", "Resultado (C/NC)",
                                   "Observaciones"]
                     _xs_u = [x / 1320 * _ancho_u for x in
-                             [35, 90, 133, 198, 262, 295, 338, 381, 413,
-                              446, 596, 675, 747, 822, 919, 963, 1006,
-                              1049, 1093, 1136, 1171, 1238]]
+                             [35, 92, 137, 204, 271, 305, 350, 395, 428,
+                              462, 618, 700, 775, 853, 954, 999, 1044,
+                              1089, 1134, 1179, 1215, 1285]]
                     _req_u = [0, 1, 2, 3, 5, 6, 9, 10, 11, 13, 14, 15, 16,
                               17, 18, 19]
                     _rh_u = 31.4 / 1020 * _alto_u
@@ -1423,7 +1423,7 @@ with tab_revision_lpt:
                             and _colp_u[_i_u] >= _colp_u[_i_u + 1]):
                         if not _vlineas_u or _i_u - _vlineas_u[-1] > 12:
                             _vlineas_u.append(_i_u)
-                if False and len(_vlineas_u) >= 6:
+                if len(_vlineas_u) >= 6:
                     _xs_u = [float(_x) for _x in _vlineas_u]
                     _nombres_u = [f"Columna {_k + 1}"
                                   for _k in range(len(_xs_u) - 1)]
