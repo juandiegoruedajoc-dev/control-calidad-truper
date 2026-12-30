@@ -1429,7 +1429,7 @@ with tab_revision_lpt:
                                   for _k in range(len(_xs_u) - 1)]
                     _req_u = list(range(len(_nombres_u)))
                     _combinada_u = False
-                _abajo_u = [r for r in _runs_u if r[0] > _y0_u + 100]
+                _abajo_u = [r for r in _runs_u if r[0] > _y0_u + 100 and r[1] - r[0] > 15]
                 _limite_u = (_abajo_u[0][0] - _rh_u if _abajo_u
                              else _alto_u)
                 _filas_u = max(1, int((_limite_u - _y0_u) // _rh_u))
