@@ -1429,6 +1429,11 @@ with tab_revision_lpt:
                                   for _k in range(len(_xs_u) - 1)]
                     _req_u = list(range(len(_nombres_u)))
                     _combinada_u = False
+                # Quitar rayas horizontales largas (el rayado que cruza
+                # varias casillas) para que no cuenten como tinta.
+                _img_una = _img_una.copy()
+                _fila_dark_u = (_img_una < 190).mean(axis=1)
+                _img_una[_fila_dark_u > 0.45] = 255
                 _abajo_u = [r for r in _runs_u if r[0] > _y0_u + 100 and r[1] - r[0] > 15]
                 _limite_u = (_abajo_u[0][0] - _rh_u if _abajo_u
                              else _alto_u)
