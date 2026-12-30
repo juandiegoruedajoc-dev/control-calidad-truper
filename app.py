@@ -1364,14 +1364,46 @@ with tab_revision_lpt:
                                "Resultado (C/NC)", "Observaciones"])
                 _req_u = ([0, 1, 2, 3, 4, 8, 9, 12, 13, 14] if _frente_u
                           else [1, 2, 3, 4, 5, 6, 7])
-                _y0_u = (590 if _frente_u else 650) / 1700 * _alto_u
-                _rh_u = 37 / 1700 * _alto_u
+                _dark_u = (_img_una < 170).mean(axis=1)
+                _runs_u = []
+                _ini_u = None
+                for _i_u, _v_u in enumerate(_dark_u > 0.4):
+                    if _v_u and _ini_u is None:
+                        _ini_u = _i_u
+                    if not _v_u and _ini_u is not None:
+                        _runs_u.append((_ini_u, _i_u - 1))
+                        _ini_u = None
+                _hdr_u = max(_runs_u, key=lambda _r: _r[1] - _r[0])
+                _y0_u = _hdr_u[1] + 1
+                _combinada_u = _y0_u > 0.45 * _alto_u
+                if _combinada_u:
+                    _nombres_u = ["Inspector", "Fecha/Hora", "Código",
+                                  "Clave", "Tipo inspección",
+                                  "Ensamble boca", "Ensamble espiga",
+                                  "Gas atrapado", "Aplastamiento",
+                                  "Diámetro externo", "Ovalidad máxima",
+                                  "Espesor de pared", "Longitud bocina",
+                                  "Longitud", "Color", "Apariencia del tubo",
+                                  "Marcado del tubo",
+                                  "Apariencia del marcado",
+                                  "Código de barras", "Resultado (C/NC)",
+                                  "Observaciones"]
+                    _xs_u = [x / 1320 * _ancho_u for x in
+                             [35, 92, 137, 204, 271, 305, 350, 395, 428,
+                              462, 618, 700, 775, 853, 954, 999, 1044,
+                              1089, 1134, 1179, 1215, 1285]]
+                    _req_u = [0, 1, 2, 3, 5, 6, 9, 10, 11, 13, 14, 15, 16,
+                              17, 18, 19]
+                    _rh_u = 31.4 / 1020 * _alto_u
+                    _frente_u = True
+                else:
+                    _rh_u = 37 / 1700 * _alto_u
                 _foto_u = _Img_una.fromarray(_img_una).convert("RGB")
                 _dib_u = _Draw_una.Draw(_foto_u)
                 _usados_u = 0
                 _blancos_u = []
                 _huecos_u = 0
-                for _r_u in range(20):
+                for _r_u in range(10 if _combinada_u else 20):
                     _vals_u = []
                     for _j_u in range(len(_nombres_u)):
                         _cel_u = _img_una[
@@ -1381,7 +1413,10 @@ with tab_revision_lpt:
                         _vals_u.append(
                             float((_cel_u < 170).mean())
                             if _cel_u.size else 0.0)
-                    if _frente_u:
+                    if _combinada_u:
+                        _usado_u = (_vals_u[0] > 0.05 and _vals_u[2] > 0.05
+                                    and _vals_u[3] > 0.05)
+                    elif _frente_u:
                         _usado_u = (_vals_u[0] > 0.08 and _vals_u[1] > 0.04
                                     and _vals_u[2] > 0.05
                                     and _vals_u[3] > 0.09
