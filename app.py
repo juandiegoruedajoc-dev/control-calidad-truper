@@ -1435,11 +1435,7 @@ with tab_revision_lpt:
                 _abajo_u = [r for r in _runs_u if r[0] > _y0_u + 100 and r[1] - r[0] > 15]
                 _limite_u = (_abajo_u[0][0] - _rh_u if _abajo_u
                              else _alto_u)
-                if _combinada_u and _abajo_u:
-                    _rh_u = (_limite_u - _y0_u) / 10
-                    _filas_u = 10
-                else:
-                    _filas_u = max(1, int((_limite_u - _y0_u) // _rh_u))
+                _filas_u = max(1, int((_limite_u - _y0_u) // _rh_u))
                 _foto_u = _Img_una.fromarray(_img_una).convert("RGB")
                 _dib_u = _Draw_una.Draw(_foto_u)
                 _usados_u = 0
