@@ -1429,21 +1429,31 @@ with tab_revision_lpt:
                                   for _k in range(len(_xs_u) - 1)]
                     _req_u = list(range(len(_nombres_u)))
                     _combinada_u = False
+                _abajo_u = [r for r in _runs_u if r[0] > _y0_u + 100]
+                _limite_u = (_abajo_u[0][0] - _rh_u if _abajo_u
+                             else _alto_u)
+                _filas_u = max(1, int((_limite_u - _y0_u) // _rh_u))
                 _foto_u = _Img_una.fromarray(_img_una).convert("RGB")
                 _dib_u = _Draw_una.Draw(_foto_u)
                 _usados_u = 0
                 _blancos_u = []
                 _huecos_u = 0
-                for _r_u in range(10 if _combinada_u else 20):
+                for _r_u in range(_filas_u):
                     _vals_u = []
                     for _j_u in range(len(_nombres_u)):
                         _cel_u = _img_una[
-                            int(_y0_u + _r_u * _rh_u + 2):
-                            int(_y0_u + (_r_u + 1) * _rh_u - 2),
-                            int(_xs_u[_j_u] + 2):int(_xs_u[_j_u + 1] - 2)]
-                        _vals_u.append(
-                            float((_cel_u < 170).mean())
-                            if _cel_u.size else 0.0)
+                            int(_y0_u + _r_u * _rh_u + 3):
+                            int(_y0_u + (_r_u + 1) * _rh_u - 3),
+                            int(_xs_u[_j_u] + 3):int(_xs_u[_j_u + 1] - 3)]
+                        if _cel_u.size:
+                            _sub_u = [float((b < 190).mean())
+                                      for b in _np_una.array_split(
+                                          _cel_u, 3, axis=0)
+                                      for b in _np_una.array_split(b, 3, axis=1)
+                                      if b.size]
+                            _vals_u.append(max(_sub_u) if _sub_u else 0.0)
+                        else:
+                            _vals_u.append(0.0)
                     if _nombres_u and _nombres_u[0].startswith("Columna"):
                         _usado_u = _vals_u[0] > 0.04
                     elif _combinada_u:
