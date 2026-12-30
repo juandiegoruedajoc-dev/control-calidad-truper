@@ -1515,7 +1515,8 @@ with tab_revision_lpt:
                 for _r_u in range(_filas_u):
                     for _j_u in _req_u:
                         _n_u += 1
-                        _crop_u = _foto_u.crop((
+                        _crop_u = _Img_una.fromarray(_img_una).convert(
+                            "RGB").crop((
                             int(_xs_u[_j_u]), int(_y0_u + _r_u * _rh_u),
                             int(_xs_u[_j_u + 1]),
                             int(_y0_u + (_r_u + 1) * _rh_u)))
