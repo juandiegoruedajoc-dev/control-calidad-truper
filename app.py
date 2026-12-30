@@ -1489,12 +1489,45 @@ with tab_revision_lpt:
                     _xs = [x / 2200 * _ancho for x in
                            (_frente_x if _es_frente else _reverso_x)]
                     _nombres = _frente_n if _es_frente else _reverso_n
-                    _y0 = (590 if _es_frente else 650) / 1700 * _alto
+                    _dark = (_img < 170).mean(axis=1)
+                    _runs = []
+                    _ini = None
+                    for _i2, _v2 in enumerate(_dark > 0.4):
+                        if _v2 and _ini is None:
+                            _ini = _i2
+                        if not _v2 and _ini is not None:
+                            _runs.append((_ini, _i2 - 1))
+                            _ini = None
+                    _combinada = False
+                    if _runs:
+                        _hdr = max(_runs, key=lambda _rr: _rr[1] - _rr[0])
+                        _y0 = _hdr[1] + 1
+                        _combinada = _y0 > 0.45 * _alto
+                    else:
+                        _y0 = (590 if _es_frente else 650) / 1700 * _alto
                     _rh = 37 / 1700 * _alto
+                    if _combinada:
+                        _nombres = ["Inspector", "Fecha/Hora", "Código",
+                                    "Clave", "Tipo inspección",
+                                    "Ensamble boca", "Ensamble espiga",
+                                    "Gas atrapado", "Aplastamiento",
+                                    "Diámetro externo", "Ovalidad máxima",
+                                    "Espesor de pared", "Longitud bocina",
+                                    "Longitud", "Color",
+                                    "Apariencia del tubo", "Marcado del tubo",
+                                    "Apariencia del marcado",
+                                    "Código de barras", "Resultado (C/NC)",
+                                    "Observaciones"]
+                        _xs = [x / 1320 * _ancho for x in
+                               [35, 92, 137, 204, 271, 305, 350, 395, 428,
+                                462, 618, 700, 775, 853, 954, 999, 1044,
+                                1089, 1134, 1179, 1215, 1285]]
+                        _rh = 31.4 / 1020 * _alto
+                        _es_frente = True
                     _huecos = 0
                     _usados_hoja = []
                     _blancos_antes = len(_hallazgos_auto)
-                    for _r in range(20):
+                    for _r in range(10 if _combinada else 20):
                         _vals = []
                         for _j in range(len(_nombres)):
                             _celda = _img[
@@ -1504,7 +1537,10 @@ with tab_revision_lpt:
                             _vals.append(
                                 float((_celda < 170).mean())
                                 if _celda.size else 0.0)
-                        if _es_frente:
+                        if _combinada:
+                            _usado = (_vals[0] > 0.05 and _vals[2] > 0.05
+                                      and _vals[3] > 0.05)
+                        elif _es_frente:
                             # Solo cuentan renglones con nombre de
                             # inspector, fecha y hora.
                             # Inspector, fecha y hora, confirmados con
@@ -1530,7 +1566,10 @@ with tab_revision_lpt:
                             continue
                         _huecos = 0
                         _usados_hoja.append(_r)
-                        _requeridas = ([0, 1, 2, 3, 4, 8, 9, 12, 13, 14]
+                        _requeridas = ([0, 1, 2, 3, 5, 6, 9, 10, 11, 13,
+                                        14, 15, 16, 17, 18, 19]
+                                       if _combinada else
+                                       [0, 1, 2, 3, 4, 8, 9, 12, 13, 14]
                                        if _es_frente
                                        else [1, 2, 3, 4, 5, 6, 7])
                         for _j in _requeridas:
@@ -1540,7 +1579,7 @@ with tab_revision_lpt:
                                     "Renglón": _r + 1,
                                     "Casilla en blanco": _nombres[_j],
                                 })
-                        if _es_frente and max(_vals[5:8]) < _umbral_blanco:
+                        if _es_frente and not _combinada and max(_vals[5:8]) < _umbral_blanco:
                             _hallazgos_auto.append({
                                 "Página del PDF": _p + 1,
                                 "Renglón": _r + 1,
