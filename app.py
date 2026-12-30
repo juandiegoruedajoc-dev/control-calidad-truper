@@ -1509,6 +1509,86 @@ with tab_revision_lpt:
                 st.caption(
                     "Si los cuadros no caen sobre las casillas de la hoja, "
                     "mándame captura de esta imagen y ajusto la cuadrícula.")
+                # Etiquetado para entrenar: recortes numerados de casillas
+                _recortes_u = []
+                _n_u = 0
+                for _r_u in range(_filas_u):
+                    for _j_u in _req_u:
+                        _n_u += 1
+                        _crop_u = _foto_u.crop((
+                            int(_xs_u[_j_u]), int(_y0_u + _r_u * _rh_u),
+                            int(_xs_u[_j_u + 1]),
+                            int(_y0_u + (_r_u + 1) * _rh_u)))
+                        _recortes_u.append((_n_u, _r_u + 1, _nombres_u[_j_u],
+                                            _crop_u))
+                st.session_state["lpt_recortes"] = _recortes_u
+                _cols_u = 6
+                _cw_u = 220
+                _ch_u = 90
+                _filas_img_u = (len(_recortes_u) + _cols_u - 1) // _cols_u
+                _hoja_u = _Img_una.new(
+                    "RGB", (_cols_u * _cw_u, _filas_img_u * _ch_u), "white")
+                _dib2_u = _Draw_una.Draw(_hoja_u)
+                for _k_u, (_num_u, _ren_u, _nom_u, _crop_u) in enumerate(
+                        _recortes_u):
+                    _x_u = (_k_u % _cols_u) * _cw_u
+                    _y_u = (_k_u // _cols_u) * _ch_u
+                    _mini_u = _crop_u.copy()
+                    _mini_u.thumbnail((_cw_u - 4, _ch_u - 22))
+                    _hoja_u.paste(_mini_u, (_x_u + 2, _y_u + 20))
+                    _dib2_u.text((_x_u + 4, _y_u + 3),
+                                 f"{_num_u} R{_ren_u} {_nom_u}",
+                                 fill="red")
+                    _dib2_u.rectangle([_x_u, _y_u, _x_u + _cw_u - 1,
+                                       _y_u + _ch_u - 1], outline="gray")
+                st.markdown("**Etiquetado para entrenar la red:** cada "
+                            "casilla tiene número. Escribe los números de "
+                            "las que están **en blanco** y los de las "
+                            "**canceladas/rayadas**. Las demás se toman "
+                            "como llenas.")
+                st.image(_hoja_u, use_container_width=True)
+                _blancos_txt_u = st.text_input(
+                    "Números en blanco (ej. 3, 15, 22)",
+                    key="lpt_etq_blancos")
+                _cancel_txt_u = st.text_input(
+                    "Números cancelados/rayados (ej. 7, 8)",
+                    key="lpt_etq_canceladas")
+                if st.button("⬇️ PREPARAR DATASET ETIQUETADO",
+                             key="lpt_dataset", use_container_width=True):
+                    import io as _io_u
+                    import zipfile as _zip_u
+                    def _nums_u(_t):
+                        return {int(x) for x in _t.replace(";", ",").split(",")
+                                if x.strip().isdigit()}
+                    _set_b_u = _nums_u(_blancos_txt_u)
+                    _set_c_u = _nums_u(_cancel_txt_u)
+                    _buf_u = _io_u.BytesIO()
+                    with _zip_u.ZipFile(_buf_u, "w") as _zf_u:
+                        _lineas_u = ["numero,renglon,casilla,etiqueta"]
+                        for _num_u, _ren_u, _nom_u, _crop_u in _recortes_u:
+                            _etq_u = ("blanco" if _num_u in _set_b_u else
+                                      "cancelada" if _num_u in _set_c_u
+                                      else "llena")
+                            _b_u = _io_u.BytesIO()
+                            _crop_u.save(_b_u, format="PNG")
+                            _zf_u.writestr(
+                                f"{_etq_u}/{_num_u:03d}_r{_ren_u}.png",
+                                _b_u.getvalue())
+                            _lineas_u.append(
+                                f"{_num_u},{_ren_u},{_nom_u},{_etq_u}")
+                        _zf_u.writestr("etiquetas.csv",
+                                       "\n".join(_lineas_u))
+                    st.download_button(
+                        "⬇️ Descargar dataset (zip)",
+                        data=_buf_u.getvalue(),
+                        file_name="dataset_casillas.zip",
+                        mime="application/zip", key="lpt_dataset_dl",
+                        use_container_width=True)
+                    st.success(
+                        f"Dataset listo: {len(_set_b_u)} en blanco, "
+                        f"{len(_set_c_u)} canceladas, "
+                        f"{len(_recortes_u) - len(_set_b_u) - len(_set_c_u)} "
+                        "llenas. Descárgalo y mándamelo por el chat.")
             except Exception as _e_una:
                 st.error(f"No se pudo revisar esa página: {_e_una}")
         if st.button("🔎 DETECTAR BLANCOS EN TODO EL PDF",
