@@ -1457,13 +1457,6 @@ with tab_revision_lpt:
                             _vals_u.append(max(_sub_u) if _sub_u else 0.0)
                         else:
                             _vals_u.append(0.0)
-                    _banda_u = _fila_dark_u[
-                        int(_y0_u + _r_u * _rh_u + 3):
-                        int(_y0_u + (_r_u + 1) * _rh_u - 3)]
-                    _cancelado_u = bool(_banda_u.size
-                                        and _banda_u.max() > 0.45)
-                    if _cancelado_u:
-                        continue
                     if _nombres_u and _nombres_u[0].startswith("Columna"):
                         _usado_u = _vals_u[0] > 0.04
                     elif _combinada_u:
@@ -1484,7 +1477,15 @@ with tab_revision_lpt:
                     _huecos_u = 0
                     _usados_u += 1
                     for _j_u in _req_u:
-                        _blanco_u = _vals_u[_j_u] < _umbral_blanco
+                        _celda_u = _img_una[
+                            int(_y0_u + _r_u * _rh_u + 3):
+                            int(_y0_u + (_r_u + 1) * _rh_u - 3),
+                            int(_xs_u[_j_u] + 3):int(_xs_u[_j_u + 1] - 3)]
+                        _raya_u = bool(_celda_u.size and
+                                       (_celda_u < 190).mean(axis=1).max()
+                                       > 0.7)
+                        _blanco_u = (_vals_u[_j_u] < _umbral_blanco
+                                     and not _raya_u)
                         if _blanco_u:
                             _blancos_u.append(
                                 f"Renglón {_r_u + 1}: {_nombres_u[_j_u]}")
