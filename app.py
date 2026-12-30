@@ -1321,6 +1321,103 @@ with tab_revision_lpt:
             key="lpt_sensibilidad")
         _umbral_blanco = (0.0015 if "claros" in lpt_sensibilidad
                           else 0.004)
+
+        st.markdown("**Prueba primero con una sola hoja** para ver si la "
+                    "cuadrícula cae bien sobre la tabla:")
+        _col_pag, _col_lado = st.columns(2)
+        with _col_pag:
+            lpt_pagina = st.number_input(
+                "Página del PDF a probar", min_value=1, value=1, step=1,
+                key="lpt_pagina")
+        with _col_lado:
+            lpt_lado = st.selectbox(
+                "Esa página es", ["Frente", "Reverso"], key="lpt_lado")
+        if st.button("👀 VER CUADRÍCULA EN ESTA PÁGINA",
+                     key="lpt_cuadricula", use_container_width=True):
+            try:
+                import fitz as _fitz_una
+                import numpy as _np_una
+                from PIL import Image as _Img_una, ImageDraw as _Draw_una
+                _doc_una = _fitz_una.open(stream=lpt_foto.getvalue(),
+                                          filetype="pdf")
+                _p_una = min(int(lpt_pagina), len(_doc_una)) - 1
+                _pix_una = _doc_una[_p_una].get_pixmap(
+                    dpi=120, colorspace=_fitz_una.csGRAY)
+                _img_una = _np_una.frombuffer(
+                    _pix_una.samples, dtype=_np_una.uint8).reshape(
+                        _pix_una.height, _pix_una.width)
+                _alto_u, _ancho_u = _img_una.shape
+                _frente_u = (lpt_lado == "Frente")
+                _xs_u = [x / 2200 * _ancho_u for x in
+                         ([67, 140, 193, 246, 312, 402, 451, 495, 544, 748,
+                           952, 1156, 1361, 1566, 1769, 1975] if _frente_u
+                          else [60, 270, 481, 692, 903, 1115, 1326, 1535,
+                                1623, 1975])]
+                _nombres_u = (["Inspector", "Fecha", "Hora", "Código",
+                               "Clave", "LPP", "IP", "IPT", "Ensamble boca",
+                               "Ensamble espiga", "Muestra", "Aplastamiento",
+                               "Diámetro externo", "Ovalidad máxima",
+                               "Espesor de pared"] if _frente_u else
+                              ["Longitud bocina", "Longitud", "Color",
+                               "Apariencia del tubo", "Marcado del tubo",
+                               "Apariencia del marcado", "Código de barras",
+                               "Resultado (C/NC)", "Observaciones"])
+                _req_u = ([0, 1, 2, 3, 4, 8, 9, 12, 13, 14] if _frente_u
+                          else [1, 2, 3, 4, 5, 6, 7])
+                _y0_u = (590 if _frente_u else 650) / 1700 * _alto_u
+                _rh_u = 37 / 1700 * _alto_u
+                _foto_u = _Img_una.fromarray(_img_una).convert("RGB")
+                _dib_u = _Draw_una.Draw(_foto_u)
+                _usados_u = 0
+                _blancos_u = []
+                _huecos_u = 0
+                for _r_u in range(20):
+                    _vals_u = []
+                    for _j_u in range(len(_nombres_u)):
+                        _cel_u = _img_una[
+                            int(_y0_u + _r_u * _rh_u + 2):
+                            int(_y0_u + (_r_u + 1) * _rh_u - 2),
+                            int(_xs_u[_j_u] + 2):int(_xs_u[_j_u + 1] - 2)]
+                        _vals_u.append(
+                            float((_cel_u < 170).mean())
+                            if _cel_u.size else 0.0)
+                    if _frente_u:
+                        _usado_u = (_vals_u[0] > 0.08 and _vals_u[1] > 0.04
+                                    and _vals_u[2] > 0.05
+                                    and _vals_u[3] > 0.09
+                                    and _vals_u[4] > 0.08)
+                    else:
+                        _usado_u = _vals_u[2] > 0.025 or _vals_u[7] > 0.01
+                    if not _usado_u:
+                        _huecos_u += 1
+                        if _huecos_u >= 3 and _usados_u:
+                            break
+                        continue
+                    _huecos_u = 0
+                    _usados_u += 1
+                    for _j_u in _req_u:
+                        _blanco_u = _vals_u[_j_u] < _umbral_blanco
+                        if _blanco_u:
+                            _blancos_u.append(
+                                f"Renglón {_r_u + 1}: {_nombres_u[_j_u]}")
+                        _dib_u.rectangle(
+                            [_xs_u[_j_u], _y0_u + _r_u * _rh_u,
+                             _xs_u[_j_u + 1], _y0_u + (_r_u + 1) * _rh_u],
+                            outline="red" if _blanco_u else "lime",
+                            width=3)
+                st.markdown(
+                    f"**Página {_p_una + 1} ({lpt_lado}): "
+                    f"{_usados_u} renglón(es) usado(s), "
+                    f"{len(_blancos_u)} posible(s) blanco(s).** "
+                    "Verde = casilla con tinta, rojo = posible blanco.")
+                if _blancos_u:
+                    st.write(" · ".join(_blancos_u))
+                st.image(_foto_u, use_container_width=True)
+                st.caption(
+                    "Si los cuadros no caen sobre las casillas de la hoja, "
+                    "mándame captura de esta imagen y ajusto la cuadrícula.")
+            except Exception as _e_una:
+                st.error(f"No se pudo revisar esa página: {_e_una}")
         if st.button("🔎 DETECTAR BLANCOS EN TODO EL PDF",
                      key="lpt_detectar", type="primary",
                      use_container_width=True):
